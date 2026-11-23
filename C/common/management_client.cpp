@@ -637,11 +637,40 @@ ConfigCategory ManagementClient::getCategory(const string& categoryName)
 }
 
 /**
- * Set a category configuration item value
+ * Set a category configuration item value from a string that has
+ * not been JSON escaped
+ *
+ * Double quotes, backslashes and control characters in the value
+ * are escaped before it is sent, so the item is stored exactly as
+ * given. Existing callers of setCategoryItemValue escape the value
+ * themselves and must not be switched to this call without removing
+ * that escaping.
  *
  * @param categoryName  The given category name
  * @param itemName      The given item name
- * @param itemValue     The item value to set
+ * @param itemValue     The unescaped item value to set
+ * @return              JSON string of the updated
+ *                      category item
+ * @throw               std::exception
+ */
+string ManagementClient::setCategoryItemStringValue(const string& categoryName,
+						    const string& itemName,
+						    const string& itemValue)
+{
+	return setCategoryItemValue(categoryName, itemName, JSONescape(itemValue));
+}
+
+/**
+ * Set a category configuration item value
+ *
+ * The value is placed in the JSON payload as it is given: the caller
+ * must already have escaped any double quotes, backslashes and control
+ * characters in it. Use setCategoryItemStringValue to pass a value
+ * that has not been escaped.
+ *
+ * @param categoryName  The given category name
+ * @param itemName      The given item name
+ * @param itemValue     The item value to set, already JSON escaped
  * @return              JSON string of the updated
  *                      category item
  * @throw               std::exception
@@ -652,7 +681,7 @@ string ManagementClient::setCategoryItemValue(const string& categoryName,
 {
 	try {
 		string url = "/fledge/service/category/" + urlEncode(categoryName) + "/" + urlEncode(itemName);
-		string payload = "{ \"value\" : \"" + JSONescape(itemValue) + "\" }";
+		string payload = "{ \"value\" : \"" + itemValue + "\" }";
 		auto res = this->getHttpClient()->request("PUT", url.c_str(), payload);
 		Document doc;
 		string response = res->content.string();

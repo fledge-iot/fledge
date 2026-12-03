@@ -795,3 +795,75 @@ TEST(CategoryTestLF, toJSONWithoutLF)
 	ASSERT_EQ(0, confCategory.getDefault("writemap").compare(defaultJsonClear));
 	ASSERT_EQ(0, confCategory.getValue("writemap").compare(valueJsonClear));
 }
+
+// Config category with backslashes in string and JSON item values,
+// as produced by OPC UA node identifiers such as ns=2;s=[Prog]Global\Tag
+const char *myCategory_backslash = R"BS({"nodeId": {"description": "OPC UA node id", "type": "string", "value": "ns=2;s=[Prog]Global\\Tag", "default": "ns=2;s=[Prog]Global\\Tag"}, "map": {"description": "Subscription map", "type": "JSON", "value": "{\"asset\":\"PLC\\\\node1\"}", "default": "{}"}})BS";
+
+TEST(CategoryTest, backslashValues)
+{
+	ConfigCategory category("backslash", myCategory_backslash);
+
+	// A single backslash in a string item must be seen by the caller
+	// as a single backslash, not doubled by the JSON round trip
+	ASSERT_EQ(category.getValue("nodeId"), R"(ns=2;s=[Prog]Global\Tag)");
+
+	// A JSON item held as an escaped string must yield parseable JSON
+	// in which a backslash before the letter 'n' is preserved
+	Document doc;
+	doc.Parse(category.getValue("map").c_str());
+	ASSERT_FALSE(doc.HasParseError());
+	ASSERT_TRUE(doc.HasMember("asset"));
+	ASSERT_EQ(string(doc["asset"].GetString()), R"(PLC\node1)");
+
+	// Values must be stable across a serialise/parse round trip
+	ConfigCategory category2("backslash", category.itemsToJSON());
+	ASSERT_EQ(category2.getValue("nodeId"), category.getValue("nodeId"));
+	ASSERT_EQ(category2.getValue("map"), category.getValue("map"));
+}
+
+// JSON items whose string values contain an escaped newline, a backslash
+// followed by 'n' and escaped backslashes. The inner JSON text of "value" is
+//   {"text":"line1\nline2","path":"C:\\dir\\new"}
+// so "text" holds a real newline and "path" holds C:\dir\new
+const char *myCategory_escapedLF = R"LF({"notes": {"description": "Escaped newlines in string values", "type": "JSON", "default": "{\"text\":\"a\\nb\",\"path\":\"C:\\\\new\"}", "value": "{\"text\":\"line1\\nline2\",\"path\":\"C:\\\\dir\\\\new\"}"}})LF";
+
+TEST(CategoryTestLF, escapedNewlineInStringValue)
+{
+	ConfigCategory category("escapedLF", myCategory_escapedLF);
+
+	// The JSON text is passed on unchanged: the \n escape inside the
+	// string value is not stripped or turned into a real newline
+	ASSERT_EQ(category.getValue("notes"), R"({"text":"line1\nline2","path":"C:\\dir\\new"})");
+	ASSERT_EQ(category.getDefault("notes"), R"({"text":"a\nb","path":"C:\\new"})");
+
+	Document value;
+	value.Parse(category.getValue("notes").c_str());
+	ASSERT_FALSE(value.HasParseError());
+	ASSERT_EQ(string(value["text"].GetString()), "line1\nline2");
+	ASSERT_EQ(string(value["path"].GetString()), R"(C:\dir\new)");
+
+	Document def;
+	def.Parse(category.getDefault("notes").c_str());
+	ASSERT_FALSE(def.HasParseError());
+	ASSERT_EQ(string(def["text"].GetString()), "a\nb");
+	ASSERT_EQ(string(def["path"].GetString()), R"(C:\new)");
+
+	// Values are stable across a serialise/parse round trip
+	ConfigCategory category2("escapedLF", category.itemsToJSON());
+	ASSERT_EQ(category2.getValue("notes"), category.getValue("notes"));
+	ASSERT_EQ(category2.getDefault("notes"), category.getDefault("notes"));
+}
+
+// Doubly escaped JSON items: the inner JSON text holds a literal backslash-n
+// both between tokens and inside a string, {\n"text": "a\nb"}. This does not
+// parse. The fallback that was removed stripped every backslash-n and retried,
+// which silently turned "a\nb" into "ab"; the item must now be rejected
+const char *myCategory_doubleEscapedLFValue = R"LF({"notes": {"description": "Doubly escaped", "type": "JSON", "default": "{}", "value": "{\\n\"text\": \"a\\nb\"}"}})LF";
+const char *myCategory_doubleEscapedLFDefault = R"LF({"notes": {"description": "Doubly escaped", "type": "JSON", "default": "{\\n\"text\": \"a\\nb\"}", "value": "{}"}})LF";
+
+TEST(CategoryTestLF, doubleEscapedNewlineRejected)
+{
+	ASSERT_ANY_THROW(ConfigCategory("doubleLF", myCategory_doubleEscapedLFValue));
+	ASSERT_ANY_THROW(ConfigCategory("doubleLF", myCategory_doubleEscapedLFDefault));
+}

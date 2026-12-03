@@ -59,6 +59,9 @@ class ManagementClient {
                 std::string             setCategoryItemValue(const std::string& categoryName,
                                                              const std::string& itemName,
                                                              const std::string& itemValue);
+                std::string             setCategoryItemStringValue(const std::string& categoryName,
+                                                                   const std::string& itemName,
+                                                                   const std::string& itemValue);
 		std::string		addChildCategories(const std::string& parentCategory,
 							   const std::vector<std::string>& children);
 		std::vector<AssetTrackingTuple*>&

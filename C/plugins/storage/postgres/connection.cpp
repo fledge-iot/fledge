@@ -1321,12 +1321,7 @@ SQLBuffer	sql;
 						}
 						else
 						{
-							StringBuffer buffer;
-							Writer<StringBuffer> writer(buffer);
-							value.Accept(writer);
-							sql.append("'\"");
-							sql.append(escape_double_quotes(escape(JSONunescape(buffer.GetString()))));
-							sql.append("\"'");
+							sql.append(jsonStringLiteral(string(str, value.GetStringLength())));
 						}
 					}
 					else if (value.IsDouble())
@@ -3304,6 +3299,38 @@ const string Connection::double_quote_reserved_column_name(const string &column_
 	}
 
 	return(final_column_name);
+}
+
+/**
+ * Build the SQL literal that holds a string as a JSON value, for use
+ * as the new value in jsonb_set.
+ *
+ * The string is written as a JSON string by the rapidjson Writer, so
+ * backslashes, double quotes and control characters are escaped as
+ * JSON requires, and the result is wrapped in SQL single quotes with
+ * any single quotes in it doubled. For the value NA\user's this gives
+ * '"NA\\user''s"'.
+ *
+ * @param value	The string to store
+ * @return	The quoted SQL literal
+ */
+string Connection::jsonStringLiteral(const string& value)
+{
+	StringBuffer buffer;
+	Writer<StringBuffer> writer(buffer);
+	writer.String(value.c_str(), value.length());
+
+	string literal = "'";
+	for (const char *p = buffer.GetString(); *p; p++)
+	{
+		if (*p == '\'')
+		{
+			literal += '\'';
+		}
+		literal += *p;
+	}
+	literal += '\'';
+	return literal;
 }
 
 /**

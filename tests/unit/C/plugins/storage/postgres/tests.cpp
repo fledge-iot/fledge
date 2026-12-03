@@ -4,6 +4,7 @@
 #include <logger.h>
 #include <string.h>
 #include <string>
+#include <rapidjson/document.h>
 
 using namespace std;
 
@@ -86,3 +87,82 @@ INSTANTIATE_TEST_CASE_P(
 		RowFormatDate("2019-50-50 10:01:01.0",  "", false)
 	)
 );
+
+/**
+ * Undo the SQL quoting of a literal built by Connection::jsonStringLiteral
+ * and parse what PostgreSQL would be given as the jsonb value.
+ *
+ * @param literal	The SQL literal
+ * @param decoded	The string the JSON value holds
+ * @return		True if the literal is SQL quoted and holds one valid JSON string
+ */
+static bool decodeJsonStringLiteral(const string& literal, string& decoded)
+{
+	if (literal.length() < 2 || literal[0] != '\'' || literal[literal.length() - 1] != '\'')
+	{
+		return false;
+	}
+	string json;
+	for (size_t i = 1; i < literal.length() - 1; i++)
+	{
+		if (literal[i] == '\'')
+		{
+			// A quote inside the literal must be doubled
+			if (i + 1 >= literal.length() - 1 || literal[i + 1] != '\'')
+			{
+				return false;
+			}
+			i++;
+		}
+		json += literal[i];
+	}
+	rapidjson::Document doc;
+	doc.Parse(json.c_str());
+	if (doc.HasParseError() || !doc.IsString())
+	{
+		return false;
+	}
+	decoded = string(doc.GetString(), doc.GetStringLength());
+	return true;
+}
+
+class TestJsonStringLiteral : public ::testing::TestWithParam<const char *> {
+};
+
+// The value stored by a json_properties update must be valid JSON that
+// decodes to exactly the string that was given
+TEST_P(TestJsonStringLiteral, StoresTheValueGiven)
+{
+	string value = GetParam();
+	string decoded;
+	ASSERT_TRUE(decodeJsonStringLiteral(Connection::jsonStringLiteral(value), decoded))
+		<< "Not a quoted, valid JSON string: " << Connection::jsonStringLiteral(value);
+	ASSERT_EQ(value, decoded);
+}
+
+INSTANTIATE_TEST_CASE_P(
+	JsonPropertyValues,
+	TestJsonStringLiteral,
+	::testing::Values(
+		"plain",
+		"",
+		R"(DOMAIN\jdoe)",
+		R"(ns=2;s=[Prog]Global\Tag)",
+		R"(C:\dir\new)",
+		R"(\d+\.\d+)",
+		R"(trailing\)",
+		R"(say "hi")",
+		R"(quote " and \ backslash)",
+		"it's",
+		"''",
+		"line1\nline2",
+		"tab\tand\x01" "control",
+		R"({"asset":"PLC\node1"})"
+	)
+);
+
+TEST(JsonStringLiteral, ExactText)
+{
+	ASSERT_EQ(R"('"DOMAIN\\jdoe"')", Connection::jsonStringLiteral(R"(DOMAIN\jdoe)"));
+	ASSERT_EQ(R"('"it''s"')", Connection::jsonStringLiteral("it's"));
+}

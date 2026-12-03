@@ -350,8 +350,8 @@ char  assetTime[DATE_TIME_BUFFER_LEN + 20];
 		// Add microseconds
 		snprintf(micro_s,
 			 sizeof(micro_s),
-			 ".%06lu",
-			 m_timestamp.tv_usec);
+			 ".%06ld",
+			 (long) m_timestamp.tv_usec);
 
 		// Add date_time + microseconds
 		if (dateFormat != FMT_ISO8601MS)
@@ -394,8 +394,8 @@ const string Reading::getAssetDateUserTime(readingTimeFormat dateFormat, bool ad
 		// Add microseconds
 		snprintf(micro_s,
 			 sizeof(micro_s),
-			 ".%06lu",
-			 m_userTimestamp.tv_usec);
+			 ".%06ld",
+			 (long) m_userTimestamp.tv_usec);
 
 		// Add date_time + microseconds
 		if (dateFormat != FMT_ISO8601MS)
@@ -548,7 +548,7 @@ int bscount = 0;
 	{
 		if (str[i] == '\\')
 		{
-			if (i + 1 < str.length() && (str[i + 1] == '"' || str[i + 1] == '\\' || str[i + 1] == '/' || str[i-1] == '\\'))
+			if (i + 1 < str.length() && (str[i + 1] == '"' || str[i + 1] == '\\' || str[i + 1] == '/' || (i > 0 && str[i-1] == '\\')))
 			{
 				rval += '\\';
 			}

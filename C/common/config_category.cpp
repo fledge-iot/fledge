@@ -1629,7 +1629,6 @@ ConfigCategory::CategoryItem::CategoryItem(const string& name,
 		// If it's not a real eject, check the string buffer it is:
 		if (!item["value"].IsObject())
 		{
-			boost::replace_all(m_value, "\\n", "");
 			Document check;
 			check.Parse(m_value.c_str());
 			if (check.HasParseError())
@@ -1638,6 +1637,9 @@ ConfigCategory::CategoryItem::CategoryItem(const string& name,
 					m_name.c_str(), GetParseError_En(check.GetParseError()));
 				throw new runtime_error(GetParseError_En(check.GetParseError()));
 			}
+			// Keep the JSON text on a single line: newlines can only
+			// be inter-token whitespace at this point
+			boost::replace_all(m_value, "\n", "");
 			if (!check.IsObject())
 			{
 				Logger::getLogger()->error("The JSON configuration item %s is not a valid JSON objects",
@@ -1738,7 +1740,6 @@ ConfigCategory::CategoryItem::CategoryItem(const string& name,
 		// If it's not a real eject, check the string buffer it is:
 		if (!item["default"].IsObject())
 		{
-			boost::replace_all(m_default, "\\n", "");
 			Document check;
 			check.Parse(m_default.c_str());
 			if (check.HasParseError())
@@ -1747,6 +1748,9 @@ ConfigCategory::CategoryItem::CategoryItem(const string& name,
 					m_name.c_str(), GetParseError_En(check.GetParseError()));
 				throw new runtime_error(GetParseError_En(check.GetParseError()));
 			}
+			// Keep the JSON text on a single line: newlines can only
+			// be inter-token whitespace at this point
+			boost::replace_all(m_default, "\n", "");
 			if (!check.IsObject())
 			{
 				Logger::getLogger()->error("The JSON configuration item %s default is not a valid JSON object",

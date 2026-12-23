@@ -125,6 +125,22 @@ class TestAuthMandatory:
         patch_validate_token.assert_called_once_with(ADMIN_USER_HEADER['Authorization'])
         patch_logger_debug.assert_called_once_with('Received %s request for %s', 'POST', '/fledge/admin/user')
 
+    @pytest.mark.parametrize("role_id", [2, 3, 4])
+    @pytest.mark.parametrize("query", ["", "?x=1", "?id=", "?username="])
+    async def test_get_all_users_forbidden_for_non_admin_roles(self, client, role_id, query):
+        user = {'id': 7, 'uname': 'someone', 'role_id': str(role_id)}
+        _rv1 = await mock_coro(user['id'])
+        _rv2 = await mock_coro(None)
+        _rv3 = await mock_coro(user)
+        with patch.object(middleware._logger, 'debug'):
+            with patch.object(User.Objects, 'validate_token', return_value=_rv1):
+                with patch.object(User.Objects, 'refresh_token_expiry', return_value=_rv2):
+                    with patch.object(User.Objects, 'get', return_value=_rv3):
+                        with patch.object(User.Objects, 'all') as patch_user_all:
+                            resp = await client.get('/fledge/user' + query, headers=ADMIN_USER_HEADER)
+                            assert 403 == resp.status
+                        patch_user_all.assert_not_called()
+
     async def test_create_dupe_user_name(self, client):
         msg = "Username already exists."
         request_data = {"username": "dviewer", "password": "F0gl@mp"}

@@ -337,6 +337,8 @@ async def get_user(request):
             msg = str(ex)
             raise web.HTTPNotFound(reason=msg, body=json.dumps({"message": msg}))
     else:
+        if not request.is_auth_optional and int(request.user["role_id"]) not in [1, 5]:
+            raise web.HTTPForbidden
         users = await User.Objects.all()
         res = []
         for row in users:

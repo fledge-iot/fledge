@@ -206,13 +206,12 @@ async def validate_requests(request):
     # Only URL's which are specific meant for Admin user
     if not request.user_is_admin and request.method == 'GET':
         # Special case: Allowed GET user for Control user
-        if int(request.user["role_id"]) != 5 and str(request.rel_url) == '/fledge/user':
+        if int(request.user["role_id"]) != 5 and request.path == '/fledge/user' and not _is_user_lookup(request):
             raise web.HTTPForbidden
     # Normal/Editor user
     if int(request.user["role_id"]) == 2 and request.method != 'GET':
         # Special case: Allowed control entrypoint update request and handling of rejection in its handler
-        if str(request.rel_url).startswith('/fledge/control') and not str(request.rel_url).startswith(
-                '/fledge/control/request'):
+        if request.path.startswith('/fledge/control') and not request.path.startswith('/fledge/control/request'):
             raise web.HTTPForbidden
     # Viewer user
     elif int(request.user["role_id"]) == 3 and request.method != 'GET':
@@ -222,9 +221,9 @@ async def validate_requests(request):
     elif int(request.user["role_id"]) == 4:
         if request.method == 'GET':
             supported_endpoints = ['/fledge/asset', '/fledge/ping', '/fledge/statistics', '/fledge/user/role']
-            is_user_lookup = request.path == '/fledge/user' and bool(request.query_string)
             if not (request.path.startswith(tuple(supported_endpoints))
-                    or request.path == '/fledge/service' or is_user_lookup):
+                    or request.path == '/fledge/service'
+                    or (request.path == '/fledge/user' and _is_user_lookup(request))):
                 raise web.HTTPForbidden
         elif request.method == 'PUT':
             if not _is_self_service_path(request.path, user_id):
@@ -235,6 +234,10 @@ async def validate_requests(request):
 
 _VIEWER_EXTRA_PATHS = ('/fledge/extension/bucket/match')
 _LOGOUT_PATH = re.compile(r'/fledge/[^/]+/logout')
+
+
+def _is_user_lookup(request):
+    return any(request.query.get(name) for name in ('id', 'username'))
 
 
 def _is_self_service_path(path, user_id):

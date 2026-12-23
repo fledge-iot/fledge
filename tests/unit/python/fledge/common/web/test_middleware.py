@@ -158,3 +158,52 @@ class TestValidateRequests:
     ])
     async def test_data_viewer_reads_allowed(self, url):
         await middleware.validate_requests(self._request("GET", url, 4))
+
+
+class TestEncodedPathsAndUserListing:
+
+    @staticmethod
+    def _request(method, url, role_id):
+        from unittest.mock import MagicMock
+        from yarl import URL
+        req = MagicMock()
+        req.method = method
+        req.rel_url = URL(url)
+        req.path = req.rel_url.path
+        req.query = req.rel_url.query
+        req.query_string = req.rel_url.query_string
+        req.user = {"id": 7, "role_id": role_id}
+        req.user_is_admin = role_id == 1
+        return req
+
+    @pytest.mark.parametrize("url", [
+        "/fledge/control/script", "/fledge/%63ontrol/script", "/fledge/control%2Fscript",
+        "/fledge/%63ontrol/pipeline/1",
+    ])
+    @pytest.mark.parametrize("method", ["POST", "PUT", "DELETE"])
+    async def test_editor_control_restriction_applies_to_encoded_paths(self, method, url):
+        with pytest.raises(web.HTTPForbidden):
+            await middleware.validate_requests(self._request(method, url, 2))
+
+    @pytest.mark.parametrize("url", ["/fledge/control/request/ep", "/fledge/%63ontrol/request/ep"])
+    async def test_editor_control_request_allowed(self, url):
+        await middleware.validate_requests(self._request("PUT", url, 2))
+
+    @pytest.mark.parametrize("role_id", [2, 3, 4])
+    @pytest.mark.parametrize("url", [
+        "/fledge/user", "/fledge/user?x=1", "/fledge/user?id=", "/fledge/user?username=",
+        "/fledge/user?id=&username=", "/fledge/user?trace=1",
+    ])
+    async def test_user_listing_rejected(self, role_id, url):
+        with pytest.raises(web.HTTPForbidden):
+            await middleware.validate_requests(self._request("GET", url, role_id))
+
+    @pytest.mark.parametrize("role_id", [2, 3, 4])
+    @pytest.mark.parametrize("url", ["/fledge/user?id=7", "/fledge/user?username=viewer", "/fledge/user?id=7&x=1"])
+    async def test_own_user_lookup_passes_middleware(self, role_id, url):
+        await middleware.validate_requests(self._request("GET", url, role_id))
+
+    @pytest.mark.parametrize("role_id", [1, 5])
+    @pytest.mark.parametrize("url", ["/fledge/user", "/fledge/user?x=1"])
+    async def test_admin_and_control_can_list_users(self, role_id, url):
+        await middleware.validate_requests(self._request("GET", url, role_id))

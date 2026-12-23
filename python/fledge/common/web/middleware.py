@@ -7,6 +7,7 @@
 import asyncio
 from functools import wraps
 import json
+import re
 import traceback
 from datetime import datetime
 
@@ -205,38 +206,48 @@ async def validate_requests(request):
     # Only URL's which are specific meant for Admin user
     if not request.user_is_admin and request.method == 'GET':
         # Special case: Allowed GET user for Control user
-        if int(request.user["role_id"]) != 5 and str(request.rel_url) == '/fledge/user':
+        if int(request.user["role_id"]) != 5 and request.path == '/fledge/user' and not _is_user_lookup(request):
             raise web.HTTPForbidden
     # Normal/Editor user
     if int(request.user["role_id"]) == 2 and request.method != 'GET':
         # Special case: Allowed control entrypoint update request and handling of rejection in its handler
-        if str(request.rel_url).startswith('/fledge/control') and not str(request.rel_url).startswith(
-                '/fledge/control/request'):
+        if request.path.startswith('/fledge/control') and not request.path.startswith('/fledge/control/request'):
             raise web.HTTPForbidden
     # Viewer user
     elif int(request.user["role_id"]) == 3:
         if request.method != 'GET':
-            supported_endpoints = ['/fledge/user', '/fledge/user/{}/password'.format(user_id), '/logout',
-                                   '/fledge/extension/bucket/match', '/fledge/plugin/validate']
-            if not str(request.rel_url).endswith(tuple(supported_endpoints)):
+            if not (_is_self_service_path(request.path, user_id) or request.path in _VIEWER_EXTRA_PATHS):
                 raise web.HTTPForbidden
         else:
-            if '/debug?action=' in str(request.rel_url):
+            if request.path.endswith('/debug') and 'action' in request.query:
                 raise web.HTTPForbidden
     # Data Viewer user
     elif int(request.user["role_id"]) == 4:
         if request.method == 'GET':
-            supported_endpoints = ['/fledge/asset', '/fledge/ping', '/fledge/statistics',
-                                   '/fledge/user?', '/fledge/user/role']
-            if not (str(request.rel_url).startswith(tuple(supported_endpoints)
-                                                    ) or str(request.rel_url).endswith('/fledge/service')):
+            supported_endpoints = ['/fledge/asset', '/fledge/ping', '/fledge/statistics', '/fledge/user/role']
+            if not (request.path.startswith(tuple(supported_endpoints))
+                    or request.path == '/fledge/service'
+                    or (request.path == '/fledge/user' and _is_user_lookup(request))):
                 raise web.HTTPForbidden
         elif request.method == 'PUT':
-            supported_endpoints = ['/fledge/user', '/fledge/user/{}/password'.format(user_id), '/logout']
-            if not str(request.rel_url).endswith(tuple(supported_endpoints)):
+            if not _is_self_service_path(request.path, user_id):
                 raise web.HTTPForbidden
         else:
             raise web.HTTPForbidden
+
+
+_VIEWER_EXTRA_PATHS = ('/fledge/extension/bucket/match', '/fledge/plugin/validate')
+_LOGOUT_PATH = re.compile(r'/fledge/[^/]+/logout')
+
+
+def _is_user_lookup(request):
+    return any(request.query.get(name) for name in ('id', 'username'))
+
+
+def _is_self_service_path(path, user_id):
+    if path in ('/fledge/user', '/fledge/user/{}/password'.format(user_id), '/fledge/logout'):
+        return True
+    return _LOGOUT_PATH.fullmatch(path) is not None
 
 
 def check_firewall(req: web.Request) -> None:

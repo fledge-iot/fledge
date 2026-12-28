@@ -324,7 +324,7 @@ $(SYMLINK_PLUGINS_DIR) :
 
 # run make install on cmake based components
 c_install : c_build
-	$(CD) $(CMAKE_BUILD_DIR) ; $(MAKE_INSTALL)
+	+$(CD) $(CMAKE_BUILD_DIR) ; $(MAKE_INSTALL)
 
 ###############################################################################
 ###################### PYTHON BUILD/INSTALL TARGETS ###########################
